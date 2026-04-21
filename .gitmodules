@@ -1,3 +1,6 @@
 [submodule "components/sparkfun_icm20948/upstream"]
 	path = components/sparkfun_icm20948/upstream
 	url = https://github.com/sparkfun/SparkFun_ICM-20948_ArduinoLibrary.git
+[submodule "components/sparkfun_ublox_gnss_v3/upstream"]
+	path = components/sparkfun_ublox_gnss_v3/upstream
+	url = https://github.com/sparkfun/SparkFun_u-blox_GNSS_v3.git
