@@ -5,6 +5,7 @@ idf_component_register(
          "sensors/battery.cpp"
          "sensors/imu.cpp"
          "sensors/gnss.cpp"
+         "fusion/attitude.cpp"
     INCLUDE_DIRS "."
     REQUIRES espressif__arduino-esp32
              esp_driver_usb_serial_jtag
