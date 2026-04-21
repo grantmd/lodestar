@@ -2,6 +2,7 @@ idf_component_register(
     SRCS "main.cpp"
          "sys/i2c_bus.cpp"
          "sys/flight_log.cpp"
+         "sensors/battery.cpp"
          "sensors/imu.cpp"
          "sensors/gnss.cpp"
     INCLUDE_DIRS "."
