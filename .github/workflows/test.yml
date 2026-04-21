@@ -1,0 +1,26 @@
+name: test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+concurrency:
+  group: test-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  host-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Configure host tests
+        run: cmake -S test -B test/build
+
+      - name: Build host tests
+        run: cmake --build test/build --parallel
+
+      - name: Run host tests
+        run: ctest --test-dir test/build --output-on-failure
