@@ -1,0 +1,47 @@
+#!/usr/bin/env bash
+# Flash + monitor the ESP32-C5 Thing Plus without touching the BOOT/RESET
+# buttons.
+#
+# The Thing Plus ESP32-C5 uses the chip's native USB-Serial/JTAG peripheral
+# (no external USB-UART bridge), so esptool's default reset method — toggling
+# RTS/DTR lines that don't physically exist on this board — is a no-op.
+# `usb_reset` sends USB control transfers that actually drive the chip's
+# reset and BOOT strap. IDF 5.5's Kconfig doesn't expose that mode, so we
+# bypass `idf.py flash` and call esptool directly with the args we want.
+#
+# Usage:
+#   ./tools/flash              # build + flash
+#   ./tools/flash monitor      # build + flash + open idf.py monitor
+#
+# Override defaults via env:
+#   ESPPORT=/dev/cu.usbmodemXXXX ./tools/flash monitor
+#   ESPBAUD=921600 ./tools/flash
+set -euo pipefail
+
+PORT="${ESPPORT:-/dev/cu.usbmodem111401}"
+BAUD="${ESPBAUD:-460800}"
+
+if [[ -z "${IDF_PATH:-}" ]]; then
+    echo "error: IDF env not sourced. Run: . \$HOME/esp/esp-idf-v5.5/export.sh" >&2
+    exit 1
+fi
+
+idf.py build
+
+# Flash via esptool directly so --before=usb_reset and --after=hard_reset
+# both go to a tool that knows how to drive USB-JTAG resets on the C5.
+(
+    cd build
+    python -m esptool \
+        --chip esp32c5 \
+        -p "$PORT" \
+        -b "$BAUD" \
+        --before usb_reset \
+        --after hard_reset \
+        --no-stub \
+        write_flash "@flash_args"
+)
+
+if [[ "${1:-}" == "monitor" ]]; then
+    exec idf.py -p "$PORT" monitor
+fi
