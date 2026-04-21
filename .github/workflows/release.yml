@@ -1,0 +1,61 @@
+name: release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write   # required to create/update a GitHub Release
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Build firmware (ESP-IDF v5.5.4, target esp32c5)
+        uses: espressif/esp-idf-ci-action@v1
+        with:
+          esp_idf_version: v5.5.4
+          target: esp32c5
+          path: .
+
+      - name: Package firmware with flattened paths
+        run: |
+          mkdir -p release
+          cp build/bootloader/bootloader.bin release/
+          cp build/partition_table/partition-table.bin release/
+          cp build/lodestar.bin release/
+          # Rewrite flash_args so the three .bin files can sit next to it.
+          sed -e 's|bootloader/bootloader\.bin|bootloader.bin|' \
+              -e 's|partition_table/partition-table\.bin|partition-table.bin|' \
+              build/flash_args > release/flash_args
+          cat > release/FLASHING.md <<EOF
+          # Flashing \`${GITHUB_REF_NAME}\` onto the SparkFun Thing Plus ESP32-C5
+
+          Target: ESP32-C5, 8 MB flash, DIO mode, 80 MHz.
+
+          \`\`\`
+          python -m esptool --chip esp32c5 -p <PORT> -b 460800 \\
+              --before no_reset --after no_reset --no-stub \\
+              write_flash @flash_args
+          \`\`\`
+
+          Before running the command, put the board in download mode: hold BOOT,
+          press + release RESET, release BOOT. After the flash completes, press
+          RESET once to boot the new firmware.
+
+          See the project README for the \`./tools/flash\` wrapper that does
+          the same thing from a source checkout.
+          EOF
+          (cd release && zip -r "../lodestar-${GITHUB_REF_NAME}-esp32c5.zip" .)
+          ls -lh lodestar-*-esp32c5.zip
+
+      - name: Create GitHub Release and attach firmware
+        uses: softprops/action-gh-release@v2
+        with:
+          files: lodestar-${{ github.ref_name }}-esp32c5.zip
+          generate_release_notes: true
+          fail_on_unmatched_files: true
