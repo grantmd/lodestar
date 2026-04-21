@@ -1,25 +1,26 @@
 #!/usr/bin/env bash
-# Flash + monitor the ESP32-C5 Thing Plus without touching the BOOT/RESET
-# buttons.
+# Flash + monitor the SparkFun Thing Plus ESP32-C5.
 #
-# The Thing Plus ESP32-C5 uses the chip's native USB-Serial/JTAG peripheral
-# (no external USB-UART bridge), so esptool's default reset method — toggling
-# RTS/DTR lines that don't physically exist on this board — is a no-op.
-# `usb_reset` sends USB control transfers that actually drive the chip's
-# reset and BOOT strap. IDF 5.5's Kconfig doesn't expose that mode, so we
-# bypass `idf.py flash` and call esptool directly with the args we want.
+# Why this script exists: the board uses the chip's native USB-Serial/JTAG
+# peripheral (no external USB-UART bridge). esptool v4.12 on macOS can't
+# drive the C5's USB-reset path reliably — both `default_reset` (RTS/DTR)
+# and `usb_reset` fail with "No serial data received." So we stop trying
+# to automate the reset and just prompt for the button sequence. Each
+# flash cycle = two Enter presses, zero silent failures.
 #
 # Usage:
 #   ./tools/flash              # build + flash
 #   ./tools/flash monitor      # build + flash + open idf.py monitor
 #
-# Override defaults via env:
-#   ESPPORT=/dev/cu.usbmodemXXXX ./tools/flash monitor
-#   ESPBAUD=921600 ./tools/flash
+# Env overrides:
+#   ESPPORT=/dev/cu.usbmodemXXXX
+#   ESPBAUD=921600
+#   LODESTAR_AUTO=1            # skip the prompts (board is already ready)
 set -euo pipefail
 
 PORT="${ESPPORT:-/dev/cu.usbmodem111401}"
 BAUD="${ESPBAUD:-460800}"
+AUTO="${LODESTAR_AUTO:-0}"
 
 if [[ -z "${IDF_PATH:-}" ]]; then
     echo "error: IDF env not sourced. Run: . \$HOME/esp/esp-idf-v5.5/export.sh" >&2
@@ -28,19 +29,44 @@ fi
 
 idf.py build
 
-# Flash via esptool directly so --before=usb_reset and --after=hard_reset
-# both go to a tool that knows how to drive USB-JTAG resets on the C5.
+if [[ "$AUTO" != "1" ]]; then
+    cat <<'EOF'
+
+----------------------------------------------------------------------
+Put the Thing Plus C5 into download mode:
+    1. Hold BOOT
+    2. Press + release RESET
+    3. Release BOOT
+----------------------------------------------------------------------
+EOF
+    read -rp "Press Enter when the board is in download mode. "
+fi
+
 (
     cd build
+    # --before no_reset: chip is already in download mode, don't touch it.
+    # --after  no_reset: don't try a post-flash reset (RTS path doesn't exist
+    #                    and usb_reset isn't reliable in this esptool version).
     python -m esptool \
         --chip esp32c5 \
         -p "$PORT" \
         -b "$BAUD" \
-        --before usb_reset \
-        --after hard_reset \
+        --before no_reset \
+        --after no_reset \
         --no-stub \
         write_flash "@flash_args"
 )
+
+if [[ "$AUTO" != "1" ]]; then
+    cat <<'EOF'
+
+----------------------------------------------------------------------
+Flash complete. The chip is still in download mode.
+Press RESET on the board once to boot the app.
+----------------------------------------------------------------------
+EOF
+    read -rp "Press Enter after you've hit RESET. "
+fi
 
 if [[ "${1:-}" == "monitor" ]]; then
     exec idf.py -p "$PORT" monitor
