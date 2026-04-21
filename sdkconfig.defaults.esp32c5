@@ -1,0 +1,9 @@
+# USB-Serial-JTAG console (Thing Plus C5 exposes USB directly)
+CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG=y
+
+# 8 MB flash (per SparkFun Thing Plus ESP32-C5 spec)
+CONFIG_ESPTOOLPY_FLASHSIZE_8MB=y
+
+# Use our partition table
+CONFIG_PARTITION_TABLE_CUSTOM=y
+CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="partitions.csv"

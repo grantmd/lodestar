@@ -1,0 +1,16 @@
+# FreeRTOS tick rate required by arduino-esp32
+CONFIG_FREERTOS_HZ=1000
+
+# Arduino as a component, manual start (we call initArduino() ourselves)
+CONFIG_AUTOSTART_ARDUINO=n
+
+# C++ standard
+CONFIG_COMPILER_CXX_EXCEPTIONS=n
+CONFIG_COMPILER_CXX_RTTI=n
+
+# Logging
+CONFIG_LOG_DEFAULT_LEVEL_INFO=y
+CONFIG_LOG_MAXIMUM_LEVEL_DEBUG=y
+
+# Main task stack (we spawn our own, but give app_main room for init)
+CONFIG_ESP_MAIN_TASK_STACK_SIZE=8192
