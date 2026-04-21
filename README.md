@@ -2,11 +2,12 @@
 
 Navigation + control firmware for an ESP32-C5 RC vehicle. See [`PLAN.md`](PLAN.md) for the full project charter, hardware list, and long-term roadmap.
 
-## Current state: `v0.0.1-sensors-streaming`
+## Current state: `v0.0.2-fused-heading`
 
-First milestone complete. Boots on the SparkFun Thing Plus ESP32-C5 and streams three sensors over USB serial:
+Boots on the SparkFun Thing Plus ESP32-C5 and streams three sensors plus a fused attitude estimate over USB serial:
 
 - **IMU** (ICM-20948 @ 0x69): accel / gyro / magnetometer sampled at 50 Hz, summary logged ~2 Hz.
+- **Attitude** (Madgwick MARG filter): quaternion + roll/pitch/yaw in degrees, logged at the same 2 Hz cadence under the `att:` tag. Tilt-compensated heading — `roll`/`pitch` converge within a few degrees of ground truth; `yaw` tracks rotation monotonically (has a constant offset and some bias until real magnetometer calibration goes into `main/board/mag_cal.hpp`).
 - **GPS** (MAX-M10S @ 0x42): 1 Hz PVT fixes, UBX-only on the I²C port.
 - **Battery** (MAX17048 @ 0x36, on-board fuel gauge): voltage / SoC / charge rate every 30 s.
 
@@ -14,6 +15,7 @@ Also shipping as general infrastructure:
 
 - **UBX-MON-RF polling** every 10 s — antenna status, AGC, I/Q magnitudes, jamming. Cheap to keep on; earned its keep diagnosing GPS environment problems during bring-up.
 - **Flight recorder** — in-RAM ring buffer of ~8 min of per-second GPS+RF samples. Dumps over USB on the rising edge of host reconnection, so untethered/battery runs can be reviewed after the board returns to a desk.
+- **Host-side unit tests** for the fusion math (`test/` directory, doctest-based, no IDF required).
 
 ## Build + flash
 
@@ -28,6 +30,18 @@ Env overrides: `ESPPORT=/dev/cu.usbmodemXXXX`, `ESPBAUD=921600`, `LODESTAR_AUTO=
 
 Flashing is interactive — see the Gotchas section.
 
+## Host-side tests
+
+The fusion math in `main/fusion/attitude.{hpp,cpp}` has no IDF or Arduino dependencies, so it builds and runs on the host against a standalone CMake project in `test/`:
+
+```bash
+cmake -S test -B test/build
+cmake --build test/build
+ctest --test-dir test/build --output-on-failure
+```
+
+Covers quaternion-to-Euler conversion, magnetometer calibration transforms, and Madgwick convergence on synthetic static inputs. Runs in well under a second. Also runs on every push/PR via `.github/workflows/test.yml`.
+
 ## Directory layout
 
 ```
@@ -38,18 +52,23 @@ components/                                            vendored SparkFun libs (g
 main/
   CMakeLists.txt, idf_component.yml                    arduino-esp32 pulled via component registry
   main.cpp                                             app_main; spawns the sensor tasks
-  board/pins.hpp                                       single source of truth for GPIOs
+  board/
+    pins.hpp                                           single source of truth for GPIOs
+    mag_cal.hpp                                        magnetometer calibration (identity today)
   sys/
     i2c_bus.{hpp,cpp}                                  Qwiic bus init + scanner
     flight_log.{hpp,cpp}                               in-RAM ring buffer for untethered runs
   sensors/
-    imu.{hpp,cpp}                                      ICM-20948
+    imu.{hpp,cpp}                                      ICM-20948; runs fusion per sample
     gnss.{hpp,cpp}                                     MAX-M10S
     battery.{hpp,cpp}                                  MAX17048
+  fusion/
+    attitude.{hpp,cpp}                                 Madgwick MARG filter (pure C++, no IDF deps)
+test/                                                  host-side CMake project, doctest-based
 tools/flash                                            flash wrapper (see Gotchas)
 ```
 
-Sensor drivers are intentionally narrow C++ interfaces; the SparkFun-library-backed implementations live entirely inside their `.cpp` files. When PLAN.md phase 2 swaps in native IDF drivers, only those `.cpp` files change.
+Sensor drivers are intentionally narrow C++ interfaces; the SparkFun-library-backed implementations live entirely inside their `.cpp` files. When PLAN.md phase 2 swaps in native IDF drivers, only those `.cpp` files change. The fusion module is deliberately kept free of IDF dependencies so it's exercised by the host test suite, not just integration testing on the bench.
 
 ## Gotchas (Thing Plus ESP32-C5 specific)
 
@@ -81,4 +100,4 @@ Healthy MON-RF reference ranges: `magI/magQ ≈ 100–160`, `agcCnt ≈ 500–40
 
 ## Next
 
-PLAN.md goal 4 — sensor fusion (Madgwick) producing a tilt-compensated heading estimate. Will consume the `ImuSample` struct from `sensors/imu.hpp` unchanged.
+Goal 5 (MCPWM servo + ESC drive) is next in PLAN.md but needs hardware that isn't yet on hand. Practical follow-ups in the meantime: a magnetometer calibration routine so `yaw` becomes a real magnetic heading instead of a stable-but-offset angle, or starting on Wi-Fi telemetry (goal 7) so bench sessions don't have to be USB-tethered.
