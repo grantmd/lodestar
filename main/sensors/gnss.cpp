@@ -51,8 +51,9 @@ bool startGnssTask() {
     gnss.setAutoPVT(false);                  // we poll
     gnss.saveConfiguration();                // persist the above to BBR/flash
 
-    BaseType_t ok = xTaskCreatePinnedToCore(
-        gnssTask, "gnss", 4096, nullptr, 4, nullptr, 1);
+    // ESP32-C5 is single-HP-core; plain xTaskCreate (no pinning).
+    BaseType_t ok = xTaskCreate(
+        gnssTask, "gnss", 4096, nullptr, 4, nullptr);
     if (ok != pdPASS) {
         ESP_LOGE(TAG, "xTaskCreate failed");
         return false;

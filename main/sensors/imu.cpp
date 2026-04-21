@@ -63,8 +63,9 @@ bool startImuTask() {
         // Continue anyway — accel/gyro are still useful.
     }
 
-    BaseType_t ok = xTaskCreatePinnedToCore(
-        imuTask, "imu", 4096, nullptr, 5, nullptr, 1);
+    // ESP32-C5 is single-HP-core; plain xTaskCreate (no pinning).
+    BaseType_t ok = xTaskCreate(
+        imuTask, "imu", 4096, nullptr, 5, nullptr);
     if (ok != pdPASS) {
         ESP_LOGE(TAG, "xTaskCreate failed");
         return false;
