@@ -14,9 +14,11 @@ namespace {
 constexpr const char* TAG = "gnss";
 constexpr TickType_t kPeriod = pdMS_TO_TICKS(1000);  // 1 Hz
 
-// Diagnostic: on boot, send UBX-CFG-CFG clear-all + hardReset. Flip to
-// false once we've confirmed the module is seeing satellites.
-constexpr bool kFactoryResetOnBoot = true;
+// Diagnostic toggle: on boot, send UBX-CFG-CFG clear-all + hardReset. Useful
+// if you suspect leftover BBR config from prior experiments. Left off now
+// that we've confirmed the module is healthy — flip back to true only when
+// debugging a module that seems stuck in a bad saved state.
+constexpr bool kFactoryResetOnBoot = false;
 
 // How often the gnss task re-polls UBX-MON-RF (every N seconds).
 constexpr int kRfInfoEverySec = 10;
